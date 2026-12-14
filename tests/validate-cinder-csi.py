@@ -371,6 +371,14 @@ LOOKUP_SUBSTITUTIONS = (
      '{{- $pkSecret := lookup "v1" "Secret" $namespace $pkSecretName }}',
      '{{- $pkSecret := include "csi-verifier.fixture" (dict "root" $ "key" '
      '(printf "Secret/%s/%s" $namespace $pkSecretName)) | fromYaml }}'),
+    ("templates/clusterroletemplatebinding.yaml",
+     '{{- $provisioningCluster := lookup "provisioning.cattle.io/v1" "Cluster" $namespace $clusterName }}',
+     '{{- $provisioningCluster := include "csi-verifier.fixture" (dict "root" $ "key" '
+     '(printf "provisioning.cattle.io~v1~Cluster/%s/%s" $namespace $clusterName)) | fromYaml }}'),
+    ("templates/clusterroletemplatebinding.yaml",
+     '{{- $managementCluster := lookup "management.cattle.io/v3" "Cluster" "" $managementID }}',
+     '{{- $managementCluster := include "csi-verifier.fixture" (dict "root" $ "key" '
+     '(printf "management.cattle.io~v3~Cluster/%s" $managementID)) | fromYaml }}'),
 )
 
 FIXTURE_TEMPLATE = """{{- define "csi-verifier.fixture" -}}
@@ -399,7 +407,8 @@ def build_harness(workdir):
     shutil.copytree(CHART, chart, ignore=shutil.ignore_patterns(
         ".git", ".idea", "__pycache__", "*.tgz"))
     templates = [p for p in (chart / "templates").rglob("*") if p.is_file()]
-    if sum(p.read_text().count("lookup ") for p in templates) != len(LOOKUP_SUBSTITUTIONS):
+    if sum(p.read_text().count("lookup ") for p in templates) != len(
+            LOOKUP_SUBSTITUTIONS):
         raise RuntimeError("lookup call-site count drift")
     edited = {}
     for relative_path, original, replacement in LOOKUP_SUBSTITUTIONS:

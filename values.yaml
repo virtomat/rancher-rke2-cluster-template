@@ -354,6 +354,17 @@ nodepools:
     #   maxSurge: 1
     # cloud provider values here
 
+# Extra cluster role template bindings for additional management-cluster members.
+# Helm-only (no UI question). Install the chart without this field first, wait
+# for provisioning to complete and status.clusterName to be assigned, then
+# upgrade with the same release and unchanged cluster inputs to add members.
+# Requires authority on the corresponding management cluster.
+# Example:
+# clusterMembers:
+#   - principalName: 'keycloakoidc_user://<subject>'
+#     roleTemplateName: cluster-member
+clusterMembers: []
+
 # addons values
 addons:
   monitoring:

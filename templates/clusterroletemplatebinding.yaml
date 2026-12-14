@@ -2,17 +2,52 @@
 # yamllint disable rule:line-length
 # yamllint disable rule:braces
 
-{{ $root := . }}
+{{- if .Values.clusterMembers }}
+{{- $root := . }}
 {{- $clusterName := include "rancher-cluster-templates.clusterName" $root }}
-{{- range $index, $member := .Values.clusterMembers }}
 {{- $namespace := include "rancher-cluster-templates.derivedNamespace" $root }}
+{{- if not .Release.IsUpgrade }}
+{{- fail "clusterMembers: install without clusterMembers first, then upgrade after Rancher assigns a cluster ID" }}
+{{- end }}
+{{- $provisioningCluster := lookup "provisioning.cattle.io/v1" "Cluster" $namespace $clusterName }}
+{{- if not $provisioningCluster }}
+{{- fail (printf "clusterMembers: provisioning Cluster %s/%s not found" $namespace $clusterName) }}
+{{- end }}
+{{- if $provisioningCluster.metadata.deletionTimestamp }}
+{{- fail (printf "clusterMembers: provisioning Cluster %s/%s is being deleted" $namespace $clusterName) }}
+{{- end }}
+{{- $annotations := $provisioningCluster.metadata.annotations | default dict }}
+{{- $releaseName := index $annotations "meta.helm.sh/release-name" | default "" }}
+{{- $releaseNamespace := index $annotations "meta.helm.sh/release-namespace" | default "" }}
+{{- if or (ne $releaseName $.Release.Name) (ne $releaseNamespace $.Release.Namespace) }}
+{{- fail (printf "clusterMembers: provisioning Cluster %s/%s is not owned by this Helm release (expected release-name=%s, release-namespace=%s; got release-name=%s, release-namespace=%s)" $namespace $clusterName $.Release.Name $.Release.Namespace $releaseName $releaseNamespace) }}
+{{- end }}
+{{- $managementID := (default dict $provisioningCluster.status).clusterName | default "" }}
+{{- if not (regexMatch "^c-m-[a-z0-9]+$" $managementID) }}
+{{- fail (printf "clusterMembers: provisioning Cluster %s/%s has no valid status.clusterName matching ^c-m-[a-z0-9]+$ (got %q); ensure Rancher has provisioned the cluster and it has a management ID" $namespace $clusterName $managementID) }}
+{{- end }}
+{{- $managementCluster := lookup "management.cattle.io/v3" "Cluster" "" $managementID }}
+{{- if not $managementCluster }}
+{{- fail (printf "clusterMembers: management Cluster %s not found" $managementID) }}
+{{- end }}
+{{- if $managementCluster.metadata.deletionTimestamp }}
+{{- fail (printf "clusterMembers: management Cluster %s is being deleted" $managementID) }}
+{{- end }}
+{{- $mgmtAnnotations := $managementCluster.metadata.annotations | default dict }}
+{{- $ownerName := index $mgmtAnnotations "objectset.rio.cattle.io/owner-name" | default "" }}
+{{- $ownerNamespace := index $mgmtAnnotations "objectset.rio.cattle.io/owner-namespace" | default "" }}
+{{- if or (ne $ownerName $clusterName) (ne $ownerNamespace $namespace) }}
+{{- fail (printf "clusterMembers: management Cluster %s annotations objectset.rio.cattle.io/owner-name/owner-namespace mismatch (expected %s/%s, got %s/%s)" $managementID $clusterName $namespace $ownerName $ownerNamespace) }}
+{{- end }}
+{{- range $member := .Values.clusterMembers }}
 ---
 apiVersion: management.cattle.io/v3
-clusterName: c-m-{{ trunc 8 (sha256sum (printf "%s/%s" $namespace $clusterName)) }}
 kind: ClusterRoleTemplateBinding
 metadata:
-  name: ctrb-{{ trunc 8 (sha256sum (printf "%s/%s" $namespace $member.principalName )) }}
-  namespace: c-m-{{ trunc 8 (sha256sum (printf "%s/%s" $namespace $clusterName)) }}
-roleTemplateName: {{ $member.roleTemplateName }}
-userPrincipalName: {{ $member.principalName }}
+  name: {{ printf "ctrb-%s" (trunc 56 (sha256sum (toJson (dict "principalName" $member.principalName "roleTemplateName" $member.roleTemplateName)))) }}
+  namespace: {{ quote $managementID }}
+clusterName: {{ quote $managementID }}
+roleTemplateName: {{ quote $member.roleTemplateName }}
+userPrincipalName: {{ quote $member.principalName }}
+{{- end }}
 {{- end }}

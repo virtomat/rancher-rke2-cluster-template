@@ -8,6 +8,34 @@
   },
   "type": "object",
   "properties": {
+    "clusterMembers": {
+      "type": "array",
+      "default": [],
+      "description": "Optional additional Rancher ClusterRoleTemplateBinding memberships. Each entry requires non-blank principalName and roleTemplateName.",
+      "items": {
+        "type": "object",
+        "required": [
+          "principalName",
+          "roleTemplateName"
+        ],
+        "properties": {
+          "principalName": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "description": "Rancher user principal ID, for example keycloakoidc_user://<subject>."
+          },
+          "roleTemplateName": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "description": "Rancher cluster role template name, for example cluster-member or cluster-owner."
+          }
+        },
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    },
     "cluster": {
       "type": "object",
       "properties": {

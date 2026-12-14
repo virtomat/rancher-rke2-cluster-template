@@ -229,6 +229,14 @@ LOOKUP_SUBSTITUTIONS = (
      '{{- $pkSecret := lookup "v1" "Secret" $namespace $pkSecretName }}',
      '{{- $pkSecret := include "gateway-verifier.fixture" (dict "root" $ "key" '
      '(printf "Secret/%s/%s" $namespace $pkSecretName)) | fromYaml }}'),
+    ("templates/clusterroletemplatebinding.yaml",
+     '{{- $provisioningCluster := lookup "provisioning.cattle.io/v1" "Cluster" $namespace $clusterName }}',
+     '{{- $provisioningCluster := include "gateway-verifier.fixture" (dict "root" $ "key" '
+     '(printf "provisioning.cattle.io~v1~Cluster/%s/%s" $namespace $clusterName)) | fromYaml }}'),
+    ("templates/clusterroletemplatebinding.yaml",
+     '{{- $managementCluster := lookup "management.cattle.io/v3" "Cluster" "" $managementID }}',
+     '{{- $managementCluster := include "gateway-verifier.fixture" (dict "root" $ "key" '
+     '(printf "management.cattle.io~v3~Cluster/%s" $managementID)) | fromYaml }}'),
 )
 
 FIXTURE_TEMPLATE = """{{- define "gateway-verifier.fixture" -}}

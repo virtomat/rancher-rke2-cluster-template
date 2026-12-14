@@ -29,8 +29,9 @@ legacy direct-Helm fallback.
 - Every name-derived resource consumes the same resolved name: `Cluster`
   metadata, `machineConfigRef`, `OpenstackConfig`, the cloud-config `Secret`
   name/annotation/`machineSelectorFiles` reference, `ManagedChart`
-  names/targets, the `ClusterRoleTemplateBinding` hash/namespace, and Cinder CSI
-  `CLUSTER_NAME`. Physical names add their own random suffixes.
+  names/targets, and Cinder CSI `CLUSTER_NAME`. Physical names add their own
+  random suffixes. `ClusterRoleTemplateBinding` targets the actual management
+  cluster ID from the provisioning Cluster's `status.clusterName`.
 
 Legacy compatibility: when `cluster.userName` is empty, the chart returns
 `cluster.name` unchanged and ignores `cluster.environment`, so direct-Helm

@@ -7,10 +7,10 @@ prefixing, DNS-label validation, no stripping/truncation, and the 63-character
 boundary). It then renders the real chart from a temporary copy with synthetic
 lookup fixtures and checks every name consumer: Cluster metadata, machine pool
 machineConfigRef, OpenstackConfig metadata, cloud-config Secret and
-machineSelectorFiles, ManagedChart names/targets, the ClusterRoleTemplateBinding
-hash/namespace, and Cinder CSI CLUSTER_NAME. It also fails on any remaining raw
-`.Values.cluster.name` consumer in templates or files outside the helper.
-Runtime provisioning is out of scope.
+machineSelectorFiles, ManagedChart names/targets, ClusterRoleTemplateBinding
+contract for clusterMembers, and Cinder CSI CLUSTER_NAME. It also fails on any
+remaining raw `.Values.cluster.name` consumer in templates or files outside the
+helper. Runtime provisioning is out of scope.
 """
 
 from __future__ import annotations
@@ -31,7 +31,6 @@ CHART = Path(__file__).resolve().parents[1]
 TMP_ROOT = Path("/tmp/opencode")
 NAMESPACE = "u-verifier"
 RELEASE = "naming-verifier"
-PRINCIPAL = "user://naming-verifier"
 SHORT_NAME = "category-test"
 VERSION = "v1.35.9+rke2r1"
 
@@ -342,6 +341,14 @@ LOOKUP_SUBSTITUTIONS = (
      '{{- $pkSecret := lookup "v1" "Secret" $namespace $pkSecretName }}',
      '{{- $pkSecret := include "naming-verifier.fixture" (dict "root" $ "key" '
      '(printf "Secret/%s/%s" $namespace $pkSecretName)) | fromYaml }}'),
+    ("templates/clusterroletemplatebinding.yaml",
+     '{{- $provisioningCluster := lookup "provisioning.cattle.io/v1" "Cluster" $namespace $clusterName }}',
+     '{{- $provisioningCluster := include "naming-verifier.fixture" (dict "root" $ "key" '
+     '(printf "provisioning.cattle.io~v1~Cluster/%s/%s" $namespace $clusterName)) | fromYaml }}'),
+    ("templates/clusterroletemplatebinding.yaml",
+     '{{- $managementCluster := lookup "management.cattle.io/v3" "Cluster" "" $managementID }}',
+     '{{- $managementCluster := include "naming-verifier.fixture" (dict "root" $ "key" '
+     '(printf "management.cattle.io~v3~Cluster/%s" $managementID)) | fromYaml }}'),
 )
 
 FIXTURE_TEMPLATE = """{{- define "naming-verifier.fixture" -}}
@@ -403,9 +410,6 @@ def base_args():
         "--set-string", f"cluster.config.kubernetesVersion={VERSION}",
         "--set", "addons.monitoring.enabled=true",
         "--set-string", "addons.monitoring.version=1.0.0",
-        "--set-json",
-        'clusterMembers=[{"principalName":"user://naming-verifier",'
-        '"roleTemplateName":"cluster-member"}]',
     ]
 
 
@@ -493,17 +497,9 @@ def check_references(report, docs, expected, pools, scope):
                   expected, "CSI CLUSTER_NAME")
         report.check("--cluster=$(CLUSTER_NAME)" in (driver.get("args") or []),
                      "CSI --cluster must use CLUSTER_NAME")
-    management_id = "c-m-" + sha8(f"{NAMESPACE}/{expected}")
-    crtb_name = "ctrb-" + sha8(f"{NAMESPACE}/{PRINCIPAL}")
-    crtb = find(docs, "ClusterRoleTemplateBinding", crtb_name)
-    report.check(crtb is not None, f"CRTB/{crtb_name} missing")
-    if crtb:
-        report.eq(crtb.get("clusterName"), management_id,
-                  "CRTB clusterName hash")
-        report.eq(get(crtb, "metadata", "namespace"), management_id,
-                  "CRTB namespace hash")
-        report.eq(crtb.get("userPrincipalName"), PRINCIPAL,
-                  "CRTB representative principal")
+    crtbs = [d for d in docs if d.get("kind") == "ClusterRoleTemplateBinding"]
+    report.check(not crtbs,
+                 "default render must not produce ClusterRoleTemplateBindings")
 
 
 def render_and_check(report, chart, values, extra, expected, pools, scope):
@@ -524,6 +520,7 @@ def check_rendered_contract(report, workdir, chart, values):
     legacy_values = workdir / "legacy-values.yaml"
     legacy_values.write_text(yaml.safe_dump(
         {"cluster": {"name": "legacy-old-values"}}, sort_keys=False))
+    check_cluster_members(report, workdir, chart, values)
     render_and_check(
         report, chart, values,
         ["--values", str(legacy_values)],
@@ -596,6 +593,77 @@ def check_rendered_contract(report, workdir, chart, values):
         report, chart, values,
         ["--set-string", "cluster.userName=Bad"],
         "chart-invalid-user-name", "/cluster/userName")
+
+
+
+def check_cluster_members(report, workdir, chart, values):
+    user = {'principalName': 'keycloakoidc_user://alice', 'roleTemplateName': 'cluster-member'}
+    members = [user, dict(user, roleTemplateName='cluster-owner'),
+               dict(user, principalName='keycloakoidc_user://bob')]
+
+    def args(items):
+        return ['--set-json', 'clusterMembers=' + json.dumps(items)]
+
+    def fixtures(name, mid, mutate=None):
+        prov = {'metadata': {'annotations': {
+            'meta.helm.sh/release-name': RELEASE,
+            'meta.helm.sh/release-namespace': NAMESPACE}}, 'status': {'clusterName': mid}}
+        mgmt = {'metadata': {'annotations': {
+            'objectset.rio.cattle.io/owner-name': name,
+            'objectset.rio.cattle.io/owner-namespace': NAMESPACE}}}
+        if mutate:
+            mutate(prov, mgmt)
+        data = fixture_values()
+        data['__namingVerifierFixtures'].update({
+            f'provisioning.cattle.io~v1~Cluster/{NAMESPACE}/{name}': prov,
+            f'management.cattle.io~v3~Cluster/{mid}': mgmt,
+        })
+        path = workdir / 'membership.yaml'
+        path.write_text(yaml.safe_dump(data))
+        return path
+
+    def bindings(name, mid, extra, items):
+        docs = render(report, chart, fixtures(name, mid),
+                      ['--is-upgrade'] + args(items) + extra, 'members-' + name)
+        rows = [d for d in docs or [] if d.get('kind') == 'ClusterRoleTemplateBinding']
+        report.eq(len(rows), len(items), 'binding count')
+        names = {}
+        for row in rows:
+            report.eq(row.get('clusterName'), mid, 'management ID')
+            report.eq(get(row, 'metadata', 'namespace'), mid, 'binding namespace')
+            names[row.get('userPrincipalName'), row.get('roleTemplateName')] = get(row, 'metadata', 'name')
+        report.eq(set(names), {(m['principalName'], m['roleTemplateName']) for m in items}, 'member roles')
+        report.check(all(names.values()) and len(set(names.values())) == len(items), 'unique binding names')
+        return names
+
+    mid = 'c-m-b8z29tna'
+    report.eq(bindings('test', mid, [], members), bindings('test', mid, [], members[::-1]),
+              'binding names must survive reordering')
+    for env, assigned in [('stg', 'c-m-q2x5tr4v'), ('prod', 'c-m-x7k9m2p1')]:
+        bindings(f'{env}-{SHORT_NAME}', assigned, ['--set-string',
+                 f'cluster.userName={SHORT_NAME},cluster.environment={env}'], [user])
+    bindings('legacy-old-values', 'c-m-f3h6w8n0', ['--set-string', 'cluster.name=legacy-old-values'], [user])
+    check_chart_failure(report, chart, values, args([user]), 'members-install', 'install without clusterMembers')
+    for label, invalid in [('duplicate', [user, user]), ('blank', [dict(user, principalName=' ')]),
+                           ('no-role', [{'principalName': 'local://alice'}]), ('no-user', [{'roleTemplateName': 'cluster-member'}])]:
+        check_chart_failure(report, chart, values, ['--is-upgrade'] + args(invalid), 'members-' + label, 'clusterMembers')
+
+    deleted = {'deletionTimestamp': '2026-12-14T12:00:00Z'}
+    for label, needle, mutate in [
+        ('no-provisioning', 'not found', lambda p, m: p.clear()),
+        ('no-status', 'status.clusterName', lambda p, m: p.pop('status')),
+        ('local', 'status.clusterName', lambda p, m: p['status'].update(clusterName='local')),
+        ('malformed', 'status.clusterName', lambda p, m: p['status'].update(clusterName='c-m-../wrong')),
+        ('deleting', 'being deleted', lambda p, m: p['metadata'].update(deleted)),
+        ('release', 'release-name', lambda p, m: p['metadata']['annotations'].pop('meta.helm.sh/release-name')),
+        ('release-ns', 'release-namespace', lambda p, m: p['metadata']['annotations'].pop('meta.helm.sh/release-namespace')),
+        ('no-management', 'not found', lambda p, m: m.clear()),
+        ('deleting-management', 'being deleted', lambda p, m: m['metadata'].update(deleted)),
+        ('owner', 'owner-name', lambda p, m: m['metadata']['annotations'].update({'objectset.rio.cattle.io/owner-name':'other'})),
+        ('owner-ns', 'owner-namespace', lambda p, m: m['metadata']['annotations'].update({'objectset.rio.cattle.io/owner-namespace':'other'})),
+    ]:
+        check_chart_failure(report, chart, fixtures('test', mid, mutate),
+                            ['--is-upgrade'] + args([user]), 'members-' + label, needle)
 
 
 def main():

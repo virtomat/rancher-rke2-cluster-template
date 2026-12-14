@@ -81,6 +81,7 @@ The chart selects topology from the effective master count (`nodePoolCounts.mast
 - [ ] All 4 Machines show `Running` status with nodeRefs assigned
 - [ ] Node roles correct: 3 control-plane/etcd, 1 worker
 - [ ] Retain Octavia LB/FIP IDs before cluster deletion. For test teardown only, merge `rke2-traefik.service.enabled: false` into this cluster's owning chartValues and remove only the test HTTPS listener (keep `web`) while CCM is live; packaged Helm then deletes the Service, CCM requests load-balancer deletion, Octavia removes the LB, VIP, service compute, and amphora, and CCM removes the FIP before the cluster is uninstalled. Rancher CAPI then removes the Kubernetes nodes, boot volumes, and ports and does not own the amphora or VIP. Do not delete the Service directly on its own, because Helm can recreate it.
+- [ ] The installing Rancher account sees the cluster name on the Home page and can access Details and Explore without `Forbidden`
 
 ## Gateway Baseline Checks
 

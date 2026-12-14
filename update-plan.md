@@ -32,6 +32,7 @@ Goal: improve chart consistency, maintainability, and documentation while preser
 - [ ] Run live coverage for the remaining `v1.33.13+rke2r2` and `v1.34.12+rke2r1` pins
 - [x] Merge shared cleanup baseline into `main`
 - [ ] Start Prod-specific adaptation on `main`
+- [x] Replace computed `c-m-<hash>` management cluster ID with live `lookup` of provisioning Cluster `status.clusterName`
 
 ## Scope
 
@@ -411,7 +412,8 @@ helm upgrade --install dev-rke2-single . \
   cluster provisioned in Dev is not a production test.
 - Consumers: Cluster metadata, `machineConfigRef`, `OpenstackConfig`, the
   cloud-config Secret name/annotation/reference, ManagedChart names/targets,
-  ClusterRoleTemplateBinding hash/namespace, and Cinder CSI `CLUSTER_NAME`.
+  and Cinder CSI `CLUSTER_NAME`. `ClusterRoleTemplateBinding` targets the
+  actual management cluster ID from `status.clusterName`, not a computed hash.
   Physical node names still add random suffixes.
 - UI gate: the published catalog serves the question metadata, but no
   authenticated UI form submission was exercised, so label application,

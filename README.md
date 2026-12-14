@@ -491,6 +491,36 @@ bootstrap, HTTP, TLS issuance, and cleanup; see
 No SHA-256 value is pinned in this documentation; verify the downloaded chart
 digests against the source release or your approved artifact process.
 
+## Management Cluster Members
+
+Rancher assigns creator ownership of the downstream cluster to the authenticated
+user who submits the Helm chart (the Rancher creator), not to the
+application-credential namespace or the `cluster.userName` value. For
+self-service use, log in as the intended Rancher user, install the chart with
+`clusterMembers: []` (the default), and verify that account sees the cluster
+name on the Home page and can access Details and Explore without `Forbidden`.
+
+To grant additional management-cluster memberships after the downstream cluster
+has been provisioned and Rancher has assigned a management cluster ID
+(`status.clusterName`), run a separate authorized Helm upgrade with the same
+release and **unchanged cluster inputs**. The chart performs two live `lookup`
+calls — one on the provisioning `Cluster` and one on the management
+`Cluster` — to cross-check the release name, namespace, and owner annotations.
+The upgrade fails if the management ID is missing, the target is being deleted,
+or the ownership metadata does not match.
+
+Only users with authority on the corresponding management cluster may add or
+change memberships. Example:
+
+```yaml
+clusterMembers:
+  - principalName: 'keycloakoidc_user://<subject>'
+    roleTemplateName: cluster-member
+```
+
+`clusterMembers` is Helm-only: there is no Rancher UI question, no default
+binding, and no post-install hook.
+
 ## Helm Chart Deployment Status
 
 ```sh

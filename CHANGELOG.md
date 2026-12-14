@@ -1,3 +1,8 @@
+# 1.1.0 source update (2026-12-14)
+
+## Changes:
+- fix: `clusterMembers` now defaults to `[]` and extra memberships are upgrade-only with live `lookup` target verification; no install-time binding or computed management IDs.
+
 # 1.1.0 source update (2026-11-09)
 
 ## Changes:
