@@ -180,6 +180,35 @@ retained PV/volume were subsequently cleaned up under explicit authorization on
 2026-11-06, leaving no test resources; shared onboarding resources were
 preserved. This add-on is not yet a full production-ready claim.
 
+## Nova Server Group Anti-Affinity
+
+To spread nodes across compute hosts, supply existing Nova server-group UUIDs under `cluster.config.openstack`.
+
+| Option | Type | Default | Scope |
+| :--- | :--- | :--- | :--- |
+| `masterServerGroupId` | UUID | `""` | All modes, all master nodes |
+| `workerServerGroupId` | UUID | `""` | MultiPool only (worker pool) |
+
+Simple and Advanced modes expose these fields. Leave both blank to omit `serverGroupId` and use normal placement. SinglePool accepts only the master UUID. MultiPool requires two distinct UUIDs when enabled. The chart normalizes UUIDs to lowercase.
+
+Before provisioning, create empty groups in the cluster's project and region. Verify **hard `anti-affinity`** with at most one member per host. Nova enforces this policy; the chart does not create or inspect the groups. A worker and a control-plane node may share a host. Three control-plane nodes require three hosts and leave no room for a fourth on those hosts during maintenance.
+
+For example, replace these sample UUIDs with your own:
+
+```yaml
+cluster:
+  config:
+    openstack:
+      masterServerGroupId: "a1b2c3d4-e5f6-4789-abcd-ef1234567890"
+      workerServerGroupId: "b2c3d4e5-f6a7-4890-bcde-f12345678901"
+nodePoolCounts:
+  master: 3
+  worker: 2
+nodePoolTemplate: MultiPool
+```
+
+Follow each pool's `machineConfigRef` to its `OpenstackConfig` and verify `serverGroupId`. Use Nova to confirm group membership and distinct compute hosts within each pool. Kubernetes node names alone cannot prove physical separation.
+
 ## Gateway API Ingress And TLS
 
 Chart `1.1.0` replaces the legacy NGINX ingress path with the packaged RKE2
@@ -419,6 +448,7 @@ synthetic `lookup` fixtures and never contact a cluster:
 ```sh
 python3 tests/validate-cinder-csi.py
 python3 tests/validate-gateway.py
+python3 tests/validate-server-groups.py
 ```
 
 The Gateway contract test can also render the actual packaged `rke2-traefik`

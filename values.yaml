@@ -88,6 +88,11 @@ cluster:
       masterFlavorName: c1.medium
       workerFlavorId:
       workerFlavorName: s1.medium
+      # Nova server-group UUID for strict anti-affinity on master nodes. Empty = normal placement.
+      masterServerGroupId: ""
+      # Nova server-group UUID for strict anti-affinity on worker nodes. Empty = normal placement.
+      # MultiPool requires both IDs set and distinct; SinglePool rejects worker ID.
+      workerServerGroupId: ""
       # Rancher NodeDriver floating-IP network name; this is not the CCM network UUID.
       # Used only for the master nodepool when the effective master count is exactly 1.
       floatingipPool: ext_net_gts

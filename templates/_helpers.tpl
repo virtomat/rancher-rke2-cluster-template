@@ -260,6 +260,44 @@ Changing the matrix requires a chart release and validation.
 {{- end -}}
 
 {{/*
+Validate server-group pairing and pool ordering when placement is active.
+Schema covers UUID format; this helper handles cross-field constraints.
+*/}}
+{{- define "rancher-cluster-templates.validateServerGroups" -}}
+{{- $masterSg := .Values.cluster.config.openstack.masterServerGroupId | default "" -}}
+{{- $workerSg := .Values.cluster.config.openstack.workerServerGroupId | default "" -}}
+{{- $pools := .Values.nodepools -}}
+{{- $isMultiPool := eq .Values.nodePoolTemplate "MultiPool" -}}
+{{- if or $masterSg $workerSg -}}
+  {{- /* Index 0 must be master. */ -}}
+  {{- if lt (len $pools) 1 -}}
+    {{- fail "At least one nodepool is required when server group placement is enabled" -}}
+  {{- end -}}
+  {{- if ne (index $pools 0).name "master" -}}
+    {{- fail "First nodepool must be named \"master\" when server group placement is enabled" -}}
+  {{- end -}}
+  {{- if $isMultiPool -}}
+    {{- /* Exactly 2 pools: master then worker. */ -}}
+    {{- if or (ne (len $pools) 2) (ne (index $pools 1).name "worker") -}}
+      {{- fail "MultiPool with server groups requires exactly two nodepools named master and worker" -}}
+    {{- end -}}
+    {{- if or (not $masterSg) (not $workerSg) -}}
+      {{- fail "In MultiPool mode, both masterServerGroupId and workerServerGroupId must be set when using server groups" -}}
+    {{- end -}}
+    {{- if eq (lower $masterSg) (lower $workerSg) -}}
+      {{- fail "masterServerGroupId and workerServerGroupId must be distinct UUIDs" -}}
+    {{- end -}}
+  {{- else if eq .Values.nodePoolTemplate "SinglePool" -}}
+    {{- if $workerSg -}}
+      {{- fail "workerServerGroupId is not supported in SinglePool mode; only masterServerGroupId may be set" -}}
+    {{- end -}}
+  {{- else -}}
+    {{- fail "Server groups require SinglePool or MultiPool" -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Resolve the effective master node count used to select the cluster topology.
 `nodePoolCounts.master` wins when set to a non-empty, non-zero value; otherwise
 the `nodepools` item named `master` provides its `quantity`. The chart supports

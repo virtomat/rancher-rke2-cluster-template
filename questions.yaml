@@ -349,6 +349,12 @@ questions:
     type: string
     show_if: configMode=Advanced
     group: 'Master Nodepool'
+  - variable: cluster.config.openstack.masterServerGroupId
+    description: 'Existing Nova anti-affinity group UUID. For MultiPool, set both groups or leave both blank.'
+    label: 'Control plane server group UUID'
+    default: ''
+    type: string
+    group: 'Master Nodepool'
   - variable: nodePoolCounts.master
     description: 'Specify node count for the master pool override'
     label: 'Node count'
@@ -588,6 +594,13 @@ questions:
     type: string
     group: 'Worker Nodepool'
     show_if: "configMode=Advanced && nodePoolTemplate=MultiPool"
+  - variable: cluster.config.openstack.workerServerGroupId
+    description: 'Existing Nova anti-affinity group UUID. Use a different group from the control plane, or leave both blank.'
+    label: 'Worker server group UUID'
+    default: ''
+    type: string
+    group: 'Worker Nodepool'
+    show_if: "nodePoolTemplate=MultiPool"
   - variable: nodePoolCounts.worker
     description: 'Specify node count for the worker pool override'
     label: 'Node count'

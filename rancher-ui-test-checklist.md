@@ -12,6 +12,7 @@ Operator checklist for creating and recording the HA RKE2 cluster from the Ranch
 - [ ] Baseline OpenStack security group `k8s-rke2` exists with required rules (including the NodePort `30000-32767` rule from the tenant subnet for the HA path)
 - [ ] Public ingress security group `k8s-rke2-public-ingress` exists for the single-master path
 - [ ] No additional storage credential input is required: Cinder CSI reuses the per-user application credential through the node `cloud.conf`
+- [ ] Nova server groups pre-created (if anti-affinity): strict policy, empty membership, adequate hosts per pool
 
 ## Expected Defaults (Offline-Verified Baseline)
 
@@ -24,6 +25,8 @@ Operator checklist for creating and recording the HA RKE2 cluster from the Ranch
 | `publicIngressSecGroups` | `k8s-rke2-public-ingress` (default; appended only to the master pool when the effective master count is exactly `1` and never attached in HA) |
 | `configDrive` | `true` |
 | `floatingipPool` | `ext_net_gts` (default; rendered on the master pool only when the effective master count is exactly `1`) |
+| `masterServerGroupId` | `""` (Simple and Advanced, all modes) |
+| `workerServerGroupId` | `""` (Simple and Advanced, MultiPool only) |
 | Ingress controller | `ingress-controller: [traefik]`; the packaged `rke2-traefik` chart owns GatewayClass `traefik`, Gateway `kube-system/shared-gateway`, and one controller Service. Single master uses host ports `80`/`443` on the control-plane master with a ClusterIP Service; HA clears host ports and uses one `LoadBalancer` Service |
 | Gateway default listener | `web`: HTTP, packaged port `8000`, external `80`, namespace opt-in `gateway-access: public`. Port `443` and the `websecure` entrypoint are published, but no HTTPS listener/TLS is configured by default |
 
@@ -135,6 +138,15 @@ Full contract and limits: [`docs/cluster-naming.md`](docs/cluster-naming.md).
 - [ ] A full name over 63 characters fails; `stg` allows at most 59 user characters and `prod` at most 58, with no stripping or truncation
 - [ ] A legacy direct-Helm release using only `cluster.name` keeps its name unchanged and gains no environment prefix
 - [ ] Record the observed cluster name, render, and cleanup of only this test cluster; do not edit `userName`/`environment` on an existing release to rename it
+
+## Nova Server Group Anti-Affinity Checks
+
+- [ ] Both fields visible in Simple and Advanced: `masterServerGroupId` (all modes), `workerServerGroupId` (MultiPool only)
+- [ ] SinglePool rejects worker; MultiPool requires both distinct UUIDs or both empty
+- [ ] Preexisting strict `anti-affinity` groups, same project/region, empty membership, adequate hosts per pool
+- [ ] No fourth master on three hosts; only hosts shared across roles, never a group UUID
+- [ ] Rendered `machineConfigRef` → `OpenstackConfig.serverGroupId` matches the configured UUID
+- [ ] Nova membership and compute-host spread respect policy; ignore Kubernetes node names
 
 ## Troubleshooting Notes
 

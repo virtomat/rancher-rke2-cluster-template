@@ -6,6 +6,7 @@
 {{- $applicationCredential := include "rancher-cluster-templates.applicationCredential" $ | fromYaml }}
 {{- $clusterName := include "rancher-cluster-templates.clusterName" $ }}
 {{- $masterCount := include "rancher-cluster-templates.masterCount" $ | int }}
+{{- include "rancher-cluster-templates.validateServerGroups" . }}
 {{- range $index, $nodepool := .Values.nodepools }}
 {{- if or (eq $index 0) (eq $.Values.nodePoolTemplate "MultiPool") }}
 {{- $namespace := include "rancher-cluster-templates.derivedNamespace" $ }}
@@ -73,6 +74,12 @@ flavorId: {{ $.Values.cluster.config.openstack.workerFlavorId }}
 
 {{- if and (eq $nodepool.name "master") (eq $masterCount 1) }}
 floatingipPool: {{ $.Values.cluster.config.openstack.floatingipPool }}
+{{- end }}
+
+{{- /* Server group ID for anti-affinity placement; normalized to lowercase. */}}
+{{- $sgId := ternary $val.masterServerGroupId $val.workerServerGroupId (eq $nodepool.name "master") -}}
+{{- with $sgId }}
+serverGroupId: {{ . | lower | quote }}
 {{- end }}
 
 netName: {{ $.Values.cluster.config.openstack.netName }}
